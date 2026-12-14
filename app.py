@@ -74,9 +74,12 @@ def substituir_texto_protegendo_logos(doc, dicionario_tags):
             return
         nome_fonte, tamanho_fonte = None, None
         for r in paragrafo.runs:
-            if r.font.name: nome_fonte = r.font.name
-            if r.font.size: tamanho_fonte = r.font.size
-            if nome_fonte and tamanho_fonte: break
+            if r.font.name:
+                nome_fonte = r.font.name
+            if r.font.size:
+                tamanho_fonte = r.font.size
+            if nome_fonte and tamanho_fonte:
+                break
         for tag, valor in dicionario_tags.items():
             if tag in texto_atual:
                 texto_atual = texto_atual.replace(tag, str(valor))
@@ -85,8 +88,10 @@ def substituir_texto_protegendo_logos(doc, dicionario_tags):
                 run.text = ""
         def aplicar_estilo(run, negrito):
             run.bold = negrito
-            if nome_fonte: run.font.name = nome_fonte
-            if tamanho_fonte: run.font.size = tamanho_fonte
+            if nome_fonte:
+                run.font.name = nome_fonte
+            if tamanho_fonte:
+                run.font.size = tamanho_fonte
         texto_limpo = texto_atual.lstrip("• \t")
         if ":" in texto_atual and any(texto_limpo.startswith(t) for t in titulos_negrito):
             idx = texto_atual.index(":")
@@ -178,19 +183,19 @@ def extrair_valor_numerico_notif(num_notif_str):
 def processar_linha(index, linha, num_colunas, data_extenso_envio):
     def pegar_col(pos, padrao=""):
         return linha.iat[pos] if num_colunas > pos else padrao
-    
+
     num_notif_bruto = limpar_numero_float(pegar_col(0, ""))
     if num_notif_bruto.upper() in ("STATUS", "Nº", "N°", "0", "") or "NOTIF" in num_notif_bruto.upper():
         return None, [], 0
-    
+
     nome_do_paciente = tratar_str_limpa(pegar_col(9, ""))
     if nome_do_paciente.upper() in ("PACIENTE", "", "0"):
         return None, [], 0
-    
+
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
     if not lista_memos:
         return None, [], 0
-    
+
     dados = {
         "index": index,
         "num_notif": num_notif_bruto,
@@ -221,8 +226,8 @@ def renderizar_memorando(dados, memo, memo_idx):
     email_destino = memo["email"]
     gestor_dest = memo["gestor"] or "GESTOR DE ENFERMAGEM"
     setor_notif = memo["setor_notificado"] or dados["onde_ocorreu"]
-    
-    num_memo_limpo = num_memo_cru.replace("Nº","").replace("No","").replace("NS","").replace("NSP","").replace("/","-").replace(" ","").strip()
+
+    num_memo_limpo = num_memo_cru.replace("Nº", "").replace("No", "").replace("NS", "").replace("NSP", "").replace("/", "-").replace(" ", "").strip()
     nome_base = f"NOTIF_N{num_notif}_MEMO_N{num_memo_limpo}"
 
     marca_m = "X" if "MANH" in dados["turno_planilha"] else ""
@@ -246,7 +251,9 @@ def renderizar_memorando(dados, memo, memo_idx):
         "{{leito}}": dados["leito_paciente"],
         "{{setor_notificante}}": setor_notif_bruto,
         "{{sugestão}}": dados["sugestao_nsp"],
-        "{{m}}": marca_m, "{{t}}": marca_t, "{{n}}": marca_n,
+        "{{m}}": marca_m,
+        "{{t}}": marca_t,
+        "{{n}}": marca_n,
         "{{data_envio}}": dados["data_extenso_envio"],
     }
 
@@ -341,7 +348,7 @@ Agente Administrativo - NAQH & NSP"""
 
     with col_copiar:
         st.text_area("📋 Copiar e-mail", value=corpo_email, height=180, key=f"c_{dados['index']}_{memo_idx}")
-    
+
     st.markdown("---")
 
 # ==============================================
@@ -361,60 +368,4 @@ arquivo_planilha = st.file_uploader(
 if arquivo_planilha is not None:
     df = carregar_planilha(arquivo_planilha)
     fuso_brasilia = timezone(timedelta(hours=-3))
-    data_extenso_envio = obter_data_por_extenso(datetime.now(fuso_brasilia))
-    num_colunas = len(df.columns)
-
-    # Inicializar contadores
-    registros_validos = []
-    qtd_pendentes = 0
-    qtd_analise = 0
-    qtd_enviados = 0
-        qtd_tratativa = 0
-    qtd_retificar = 0
-    qtd_nao_enviar = 0
-
-    # Processar cada linha da planilha
-    for index, linha in df.iterrows():
-        dados, lista_memos, qtd = processar_linha(
-            index, linha, num_colunas, data_extenso_envio
-        )
-        if dados:
-            registros_validos.append(dados)
-            for memo in lista_memos:
-                status = memo["status_memo"]
-                if status == "PENDENTE": qtd_pendentes += 1
-                elif status == "ANALISE": qtd_analise += 1
-                elif status == "ENVIADO": qtd_enviados += 1
-                elif status == "TRATATIVA": qtd_tratativa += 1
-                elif status == "RETIFICAR": qtd_retificar += 1
-                elif status == "NAO_ENVIAR": qtd_nao_enviar += 1
-
-    # Ordenar notificações por número
-    registros_validos.sort(key=lambda x: x["ordem_num"])
-
-    # ==================== PAINEL DE RESUMO ====================
-    st.subheader("📊 Resumo da Carga")
-    col1, col2, col3, col4, col5, col6 = st.columns(6)
-    col1.metric("🔵 Pendentes", qtd_pendentes)
-    col2.metric("🟡 Em Análise", qtd_analise)
-    col3.metric("🟢 Enviados", qtd_enviados)
-    col4.metric("🟠 Em Tratativa", qtd_tratativa)
-    col5.metric("🔴 Retificar", qtd_retificar)
-    col6.metric("⚫ Não Enviar", qtd_nao_enviar)
-
-    total_memos = qtd_pendentes + qtd_analise + qtd_enviados + qtd_tratativa + qtd_retificar + qtd_nao_enviar
-    st.info(f"✅ {len(registros_validos)} notificações processadas → {total_memos} memorandos identificados")
-    st.markdown("---")
-
-    # ==================== EXIBIR MEMORANDOS ====================
-    st.subheader("📋 Memorandos Disponíveis")
-    if not registros_validos:
-        st.warning("Nenhum registro válido encontrado na planilha. Verifique se as colunas estão corretas.")
-    else:
-        for dados in registros_validos:
-            for idx, memo in enumerate(dados["lista_memos"]):
-                renderizar_memorando(dados, memo, idx)
-
-else:
-    st.info("👆 Por favor, carregue uma planilha (.xlsx ou .csv) para começar.")
-
+    data_extenso_envio = obter
