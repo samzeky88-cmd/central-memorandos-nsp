@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from docx import Document
 
 # ==============================================
-# CONFIGURAÇÃO E CABEÇALHO
+# CONFIGURAÇÃO DA PÁGINA
 # ==============================================
 st.set_page_config(page_title="Gerador de Memorandos", page_icon="🏥", layout="wide")
 
@@ -124,7 +124,7 @@ def converter_docx_para_pdf_bytes(docx_bytes):
     return None
 
 # ==============================================
-# MAPEAMENTO E PROCESSAMENTO
+# MAPEAMENTO DE COLUNAS
 # ==============================================
 MEMO_COLUNAS = [
     {"status": 1, "memo": 15, "resposta": 16, "email": 17, "gestor": 13, "setor": 14},
@@ -134,21 +134,32 @@ MEMO_COLUNAS = [
     {"status": 1, "memo": 35, "resposta": 36, "email": 37, "gestor": 33, "setor": 34},
 ]
 
+# ==============================================
+# PROCESSAMENTO DE DADOS
+# ==============================================
 def interpretar_status(texto_status):
     s = str(texto_status).strip().upper()
-    if "ENVIAD" in s and "NÃO" not in s and "NAO" not in s: return "ENVIADO"
-    elif "TRATATIVA" in s: return "TRATATIVA"
-    elif "RETIFICAR" in s: return "RETIFICAR"
-    elif "NÃO ENVIAR" in s or "NAO ENVIAR" in s: return "NAO_ENVIAR"
-    elif "ANALIS" in s or "ANÁLIS" in s: return "ANALISE"
-    else: return "PENDENTE"
+    if "ENVIAD" in s and "NÃO" not in s and "NAO" not in s:
+        return "ENVIADO"
+    elif "TRATATIVA" in s:
+        return "TRATATIVA"
+    elif "RETIFICAR" in s:
+        return "RETIFICAR"
+    elif "NÃO ENVIAR" in s or "NAO ENVIAR" in s:
+        return "NAO_ENVIAR"
+    elif "ANALIS" in s or "ANÁLIS" in s:
+        return "ANALISE"
+    else:
+        return "PENDENTE"
 
 def extrair_memorandos_da_linha(linha, num_colunas):
     lista_memos = []
     for g in MEMO_COLUNAS:
-        if num_colunas <= g["memo"]: continue
+        if num_colunas <= g["memo"]:
+            continue
         num_memo = limpar_numero_float(linha.iat[g["memo"]])
-        if not num_memo or "Nº MEMO" in num_memo.upper() or num_memo in ("0", "0.0", "-"): continue
+        if not num_memo or "Nº MEMO" in num_memo.upper() or num_memo in ("0", "0.0", "-"):
+            continue
         status_bruto = linha.iat[g["status"]] if num_colunas > g["status"] else ""
         lista_memos.append({
             "numero_memo": num_memo,
@@ -167,15 +178,19 @@ def extrair_valor_numerico_notif(num_notif_str):
 def processar_linha(index, linha, num_colunas, data_extenso_envio):
     def pegar_col(pos, padrao=""):
         return linha.iat[pos] if num_colunas > pos else padrao
+    
     num_notif_bruto = limpar_numero_float(pegar_col(0, ""))
     if num_notif_bruto.upper() in ("STATUS", "Nº", "N°", "0", "") or "NOTIF" in num_notif_bruto.upper():
         return None, [], 0
+    
     nome_do_paciente = tratar_str_limpa(pegar_col(9, ""))
     if nome_do_paciente.upper() in ("PACIENTE", "", "0"):
         return None, [], 0
+    
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
     if not lista_memos:
         return None, [], 0
+    
     dados = {
         "index": index,
         "num_notif": num_notif_bruto,
@@ -197,7 +212,7 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     return dados, lista_memos, len(lista_memos)
 
 # ==============================================
-# RENDERIZAÇÃO DO MEMORANDO
+# RENDERIZAÇÃO DO MEMORANDO NA INTERFACE
 # ==============================================
 def renderizar_memorando(dados, memo, memo_idx):
     num_notif = dados["num_notif"]
@@ -206,6 +221,7 @@ def renderizar_memorando(dados, memo, memo_idx):
     email_destino = memo["email"]
     gestor_dest = memo["gestor"] or "GESTOR DE ENFERMAGEM"
     setor_notif = memo["setor_notificado"] or dados["onde_ocorreu"]
+    
     num_memo_limpo = num_memo_cru.replace("Nº","").replace("No","").replace("NS","").replace("NSP","").replace("/","-").replace(" ","").strip()
     nome_base = f"NOTIF_N{num_notif}_MEMO_N{num_memo_limpo}"
 
@@ -236,9 +252,12 @@ def renderizar_memorando(dados, memo, memo_idx):
 
     fuso_br = timezone(timedelta(hours=-3))
     hora = datetime.now(fuso_br).hour
-    if hora < 12: saudacao = "Bom Dia Prezados"
-    elif hora < 18: saudacao = "Boa Tarde Prezados"
-    else: saudacao = "Boa Noite Prezados"
+    if hora < 12:
+        saudacao = "Bom Dia Prezados"
+    elif hora < 18:
+        saudacao = "Boa Tarde Prezados"
+    else:
+        saudacao = "Boa Noite Prezados"
 
     corpo_email = f"""{saudacao},
 
@@ -256,9 +275,12 @@ Ezequias S. Santos
 Agente Administrativo - NAQH & NSP"""
 
     badges = {
-        "ENVIADO": "🟢 ENVIADO", "ANALISE": "🟡 EM ANÁLISE",
-        "TRATATIVA": "🟠 EM TRATATIVA", "RETIFICAR": "🔴 RETIFICAR",
-        "NAO_ENVIAR": "⚫ NÃO ENVIAR", "PENDENTE": "🔵 PENDENTE"
+        "ENVIADO": "🟢 ENVIADO",
+        "ANALISE": "🟡 EM ANÁLISE",
+        "TRATATIVA": "🟠 EM TRATATIVA",
+        "RETIFICAR": "🔴 RETIFICAR",
+        "NAO_ENVIAR": "⚫ NÃO ENVIAR",
+        "PENDENTE": "🔵 PENDENTE"
     }
     badge = badges.get(status_envio, "🔵 PENDENTE")
 
@@ -296,7 +318,8 @@ Agente Administrativo - NAQH & NSP"""
     with col_word:
         if word_bytes:
             st.download_button(
-                label="📄 WORD", data=word_bytes,
+                label="📄 WORD",
+                data=word_bytes,
                 file_name=f"{nome_base}.docx",
                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 key=f"w_{dados['index']}_{memo_idx}"
@@ -307,15 +330,18 @@ Agente Administrativo - NAQH & NSP"""
             pdf_bytes = converter_docx_para_pdf_bytes(word_bytes)
             if pdf_bytes:
                 st.download_button(
-                    label="📕 PDF", data=pdf_bytes,
-                    file_name=f"{nome_base}.pdf", mime="application/pdf",
+                    label="📕 PDF",
+                    data=pdf_bytes,
+                    file_name=f"{nome_base}.pdf",
+                    mime="application/pdf",
                     key=f"p_{dados['index']}_{memo_idx}"
                 )
             else:
                 st.caption("⚠️ PDF indisponível")
 
     with col_copiar:
-        st.code(corpo_email, language="text")
+        st.text_area("📋 Copiar e-mail", value=corpo_email, height=180, key=f"c_{dados['index']}_{memo_idx}")
+    
     st.markdown("---")
 
 # ==============================================
@@ -327,7 +353,10 @@ def carregar_planilha(arquivo):
         return pd.read_csv(arquivo)
     return pd.read_excel(arquivo)
 
-arquivo_planilha = st.file_uploader("📂 Carregue a planilha de notificações (.xlsx ou .csv)", type=["xlsx", "csv"])
+arquivo_planilha = st.file_uploader(
+    "📂 Carregue a planilha de notificações (.xlsx ou .csv)",
+    type=["xlsx", "csv"]
+)
 
 if arquivo_planilha is not None:
     df = carregar_planilha(arquivo_planilha)
@@ -335,10 +364,6 @@ if arquivo_planilha is not None:
     data_extenso_envio = obter_data_por_extenso(datetime.now(fuso_brasilia))
     num_colunas = len(df.columns)
 
+    # Inicializar contadores e lista de registros
     registros_validos = []
-    qtd_pendentes = qtd_analise = qtd_enviados = qtd_tratativa = qtd_retificar = qtd_nao_enviar = 0
-
-    for index, linha in df.iterrows():
-        dados, _, qtd = processar_linha(index, linha, num_colunas, data_extenso_envio)
-        if dados:
-            regist
+    qtd_pendentes =
