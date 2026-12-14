@@ -7,19 +7,56 @@ import streamlit as st
 from datetime import datetime, timedelta, timezone
 from docx import Document
 
+# Configuração da página
 st.set_page_config(page_title="Gerador de Memorandos", page_icon="🏥", layout="wide")
 
-st.markdown("""
-<div style="display: flex; align-items: center; gap: 15px; margin-bottom: 20px;">
-    <span style="font-size: 40px;">🏥</span>
-    <div>
-        <h1 style="margin: 0; font-size: 24px;">Emissor de Memorandos Individuais</h1>
-        <p style="margin: 0; color: #666;">Hospital Dr. Jackson Lago — Núcleo de Segurança do Paciente</p>
+# Cabeçalho da aplicação
+def exibir_cabecalho():
+    st.markdown("""
+    <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 20px;">
+        <span style="font-size: 40px;">🏥</span>
+        <div>
+            <h1 style="margin: 0; font-size: 24px;">Emissor de Memorandos Individuais</h1>
+            <p style="margin: 0; color: #666;">Hospital Dr. Jackson Lago — Núcleo de Segurança do Paciente</p>
+        </div>
     </div>
-</div>
-""", unsafe_allow_html=True)
+    """, unsafe_allow_html=True)
 
-# ==================== FUNÇÕES AUXILIARES ====================
+# ==================== FUNÇÕES UTILITÁRIAS ====================
+
+def formatar_data_br(valor):
+    try:
+        if pd.isna(valor) or str(valor).strip() == "" or str(valor).strip().lower() == "nan":
+            return ""
+        return pd.to_datetime(valor).strftime("%d/%m/%Y")
+    except Exception:
+        return str(valor).strip()
+
+def limpar_numero_float(valor):
+    if pd.isna(valor) or str(valor).strip().lower() == "nan":
+        return ""
+    try:
+        if isinstance(valor, float) and valor.is_integer():
+            return str(int(valor))
+        v_str = str(valor).strip()
+        if v_str.endswith(".0"):
+            return v_str[:-2]
+        return v_str
+    except Exception:
+        return str(valor)
+
+def tratar_str_limpa(valor):
+    if pd.isna(valor) or str(valor).strip().lower() in ("nan", "none", ""):
+        return ""
+    return str(valor).strip()
+
+def obter_data_por_extenso(dt):
+    meses = {
+        1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+        5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+        9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
+    }
+    return f"{dt.day} de {meses[dt.month]} de {dt.year}"
 
 def substituir_texto_protegendo_logos(doc, dicionario_tags):
     titulos_negrito = (
@@ -104,40 +141,8 @@ def converter_docx_para_pdf_bytes(docx_bytes):
     except Exception:
         return None
     return None
-
-def formatar_data_br(valor):
-    try:
-        if pd.isna(valor) or str(valor).strip() == "" or str(valor).strip().lower() == "nan":
-            return ""
-        return pd.to_datetime(valor).strftime("%d/%m/%Y")
-    except Exception:
-        return str(valor).strip()
-
-def limpar_numero_float(valor):
-    if pd.isna(valor) or str(valor).strip().lower() == "nan":
-        return ""
-    try:
-        if isinstance(valor, float) and valor.is_integer():
-            return str(int(valor))
-        v_str = str(valor).strip()
-        if v_str.endswith(".0"):
-            return v_str[:-2]
-        return v_str
-    except Exception:
-        return str(valor)
-
-def tratar_str_limpa(valor):
-    if pd.isna(valor) or str(valor).strip().lower() in ("nan", "none", ""):
-        return ""
-    return str(valor).strip()
-
-def obter_data_por_extenso(dt):
-    meses = {
-        1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
-        5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
-        9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
-    }
-    return f"{dt.day} de {meses[dt.month]} de {dt.year}"
+import pandas as pd
+from config_e_utils import limpar_numero_float, tratar_str_limpa
 
 # ==================== MAPEAMENTO DE COLUNAS ====================
 MEMO_COLUNAS = [
@@ -147,6 +152,8 @@ MEMO_COLUNAS = [
     {"status": 1, "memo": 30, "resposta": 31, "email": 32, "gestor": 28, "setor": 29},
     {"status": 1, "memo": 35, "resposta": 36, "email": 37, "gestor": 33, "setor": 34},
 ]
+
+# ==================== FUNÇÕES DE PROCESSAMENTO ====================
 
 def interpretar_status(texto_status):
     s = str(texto_status).strip().upper()
@@ -207,8 +214,8 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         return None, [], 0
 
     num_notif = num_notif_bruto
-    dt_ocorr = formatar_data_br(pegar_col(2, ""))
-    dt_notif = formatar_data_br(pegar_col(3, ""))
+    dt_ocorr = pegar_col(2, "")
+    dt_notif = pegar_col(3, "")
     turno_planilha = str(pegar_col(4, "")).strip().upper()
     onde_ocorreu = tratar_str_limpa(pegar_col(5, "Não informado"))
     tipo_incidente = tratar_str_limpa(pegar_col(6, ""))
@@ -241,6 +248,13 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         "lista_memos": lista_memos
     }
     return dados_linha, lista_memos, len(lista_memos)
+import os
+import io
+import streamlit as st
+from datetime import datetime, timedelta, timezone
+from docx import Document
+from config_e_utils import substituir_texto_protegendo_logos, converter_docx_para_pdf_bytes
+
 # ==================== RENDERIZAÇÃO DO MEMORANDO ====================
 
 def renderizar_memorando(
@@ -357,21 +371,4 @@ def renderizar_memorando(
     if os.path.exists(caminho_modelo):
         doc_word = Document(caminho_modelo)
         substituir_texto_protegendo_logos(doc_word, dados_memorando)
-        word_io = io.BytesIO()
-        doc_word.save(word_io)
-        word_bytes = word_io.getvalue()
-    else:
-        st.error("Arquivo 'modelo_memorando.docx' não encontrado no servidor.")
-
-    with col_word:
-        if word_bytes:
-            st.download_button(
-                label="📄 WORD",
-                data=word_bytes,
-                file_name=f"{nome_base_arquivo}.docx",
-                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                key=f"w_{index}_{memo_idx}_{num_memo_limpo}"
-            )
-
-    with col_pdf:
-        if word_bytes:
+        word
