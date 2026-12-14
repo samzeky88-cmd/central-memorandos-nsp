@@ -74,12 +74,9 @@ def substituir_texto_protegendo_logos(doc, dicionario_tags):
             return
         nome_fonte, tamanho_fonte = None, None
         for r in paragrafo.runs:
-            if r.font.name:
-                nome_fonte = r.font.name
-            if r.font.size:
-                tamanho_fonte = r.font.size
-            if nome_fonte and tamanho_fonte:
-                break
+            if r.font.name: nome_fonte = r.font.name
+            if r.font.size: tamanho_fonte = r.font.size
+            if nome_fonte and tamanho_fonte: break
         for tag, valor in dicionario_tags.items():
             if tag in texto_atual:
                 texto_atual = texto_atual.replace(tag, str(valor))
@@ -88,10 +85,8 @@ def substituir_texto_protegendo_logos(doc, dicionario_tags):
                 run.text = ""
         def aplicar_estilo(run, negrito):
             run.bold = negrito
-            if nome_fonte:
-                run.font.name = nome_fonte
-            if tamanho_fonte:
-                run.font.size = tamanho_fonte
+            if nome_fonte: run.font.name = nome_fonte
+            if tamanho_fonte: run.font.size = tamanho_fonte
         texto_limpo = texto_atual.lstrip("• \t")
         if ":" in texto_atual and any(texto_limpo.startswith(t) for t in titulos_negrito):
             idx = texto_atual.index(":")
@@ -127,7 +122,6 @@ def converter_docx_para_pdf_bytes(docx_bytes):
     except Exception:
         return None
     return None
-
 # ==============================================
 # MAPEAMENTO DE COLUNAS
 # ==============================================
@@ -183,19 +177,15 @@ def extrair_valor_numerico_notif(num_notif_str):
 def processar_linha(index, linha, num_colunas, data_extenso_envio):
     def pegar_col(pos, padrao=""):
         return linha.iat[pos] if num_colunas > pos else padrao
-
     num_notif_bruto = limpar_numero_float(pegar_col(0, ""))
     if num_notif_bruto.upper() in ("STATUS", "Nº", "N°", "0", "") or "NOTIF" in num_notif_bruto.upper():
         return None, [], 0
-
     nome_do_paciente = tratar_str_limpa(pegar_col(9, ""))
     if nome_do_paciente.upper() in ("PACIENTE", "", "0"):
         return None, [], 0
-
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
     if not lista_memos:
         return None, [], 0
-
     dados = {
         "index": index,
         "num_notif": num_notif_bruto,
@@ -215,7 +205,6 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         "lista_memos": lista_memos,
     }
     return dados, lista_memos, len(lista_memos)
-
 # ==============================================
 # RENDERIZAÇÃO DO MEMORANDO NA INTERFACE
 # ==============================================
@@ -227,7 +216,7 @@ def renderizar_memorando(dados, memo, memo_idx):
     gestor_dest = memo["gestor"] or "GESTOR DE ENFERMAGEM"
     setor_notif = memo["setor_notificado"] or dados["onde_ocorreu"]
 
-    num_memo_limpo = num_memo_cru.replace("Nº", "").replace("No", "").replace("NS", "").replace("NSP", "").replace("/", "-").replace(" ", "").strip()
+    num_memo_limpo = num_memo_cru.replace("Nº","").replace("No","").replace("NS","").replace("NSP","").replace("/","-").replace(" ","").strip()
     nome_base = f"NOTIF_N{num_notif}_MEMO_N{num_memo_limpo}"
 
     marca_m = "X" if "MANH" in dados["turno_planilha"] else ""
@@ -365,7 +354,4 @@ arquivo_planilha = st.file_uploader(
     type=["xlsx", "csv"]
 )
 
-if arquivo_planilha is not None:
-    df = carregar_planilha(arquivo_planilha)
-    fuso_brasilia = timezone(timedelta(hours=-3))
-    data_extenso_envio = obter
+if arquivo_planil
