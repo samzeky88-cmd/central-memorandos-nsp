@@ -369,4 +369,52 @@ if arquivo_planilha is not None:
     qtd_pendentes = 0
     qtd_analise = 0
     qtd_enviados = 0
-   
+        qtd_tratativa = 0
+    qtd_retificar = 0
+    qtd_nao_enviar = 0
+
+    # Processar cada linha da planilha
+    for index, linha in df.iterrows():
+        dados, lista_memos, qtd = processar_linha(
+            index, linha, num_colunas, data_extenso_envio
+        )
+        if dados:
+            registros_validos.append(dados)
+            for memo in lista_memos:
+                status = memo["status_memo"]
+                if status == "PENDENTE": qtd_pendentes += 1
+                elif status == "ANALISE": qtd_analise += 1
+                elif status == "ENVIADO": qtd_enviados += 1
+                elif status == "TRATATIVA": qtd_tratativa += 1
+                elif status == "RETIFICAR": qtd_retificar += 1
+                elif status == "NAO_ENVIAR": qtd_nao_enviar += 1
+
+    # Ordenar notificações por número
+    registros_validos.sort(key=lambda x: x["ordem_num"])
+
+    # ==================== PAINEL DE RESUMO ====================
+    st.subheader("📊 Resumo da Carga")
+    col1, col2, col3, col4, col5, col6 = st.columns(6)
+    col1.metric("🔵 Pendentes", qtd_pendentes)
+    col2.metric("🟡 Em Análise", qtd_analise)
+    col3.metric("🟢 Enviados", qtd_enviados)
+    col4.metric("🟠 Em Tratativa", qtd_tratativa)
+    col5.metric("🔴 Retificar", qtd_retificar)
+    col6.metric("⚫ Não Enviar", qtd_nao_enviar)
+
+    total_memos = qtd_pendentes + qtd_analise + qtd_enviados + qtd_tratativa + qtd_retificar + qtd_nao_enviar
+    st.info(f"✅ {len(registros_validos)} notificações processadas → {total_memos} memorandos identificados")
+    st.markdown("---")
+
+    # ==================== EXIBIR MEMORANDOS ====================
+    st.subheader("📋 Memorandos Disponíveis")
+    if not registros_validos:
+        st.warning("Nenhum registro válido encontrado na planilha. Verifique se as colunas estão corretas.")
+    else:
+        for dados in registros_validos:
+            for idx, memo in enumerate(dados["lista_memos"]):
+                renderizar_memorando(dados, memo, idx)
+
+else:
+    st.info("👆 Por favor, carregue uma planilha (.xlsx ou .csv) para começar.")
+
