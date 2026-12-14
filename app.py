@@ -19,6 +19,8 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+# ==================== FUNÇÕES AUXILIARES ====================
+
 def substituir_texto_protegendo_logos(doc, dicionario_tags):
     titulos_negrito = (
         "MEMO:", "DE:", "PARA:", "ASSUNTO:",
@@ -137,30 +139,55 @@ def obter_data_por_extenso(dt):
     }
     return f"{dt.day} de {meses[dt.month]} de {dt.year}"
 
+# ==================== MAPEAMENTO DE COLUNAS ====================
+MEMO_COLUNAS = [
+    {"status": 1, "memo": 15, "resposta": 16, "email": 17, "gestor": 13, "setor": 14},
+    {"status": 1, "memo": 20, "resposta": 21, "email": 22, "gestor": 18, "setor": 19},
+    {"status": 1, "memo": 25, "resposta": 26, "email": 27, "gestor": 23, "setor": 24},
+    {"status": 1, "memo": 30, "resposta": 31, "email": 32, "gestor": 28, "setor": 29},
+    {"status": 1, "memo": 35, "resposta": 36, "email": 37, "gestor": 33, "setor": 34},
+]
+
+def interpretar_status(texto_status):
+    s = str(texto_status).strip().upper()
+    if "ENVIAD" in s and "NÃO" not in s and "NAO" not in s:
+        return "ENVIADO"
+    elif "TRATATIVA" in s:
+        return "TRATATIVA"
+    elif "RETIFICAR" in s:
+        return "RETIFICAR"
+    elif "NÃO ENVIAR" in s or "NAO ENVIAR" in s:
+        return "NAO_ENVIAR"
+    elif "ANALIS" in s or "ANÁLIS" in s:
+        return "ANALISE"
+    elif "PENDENTE" in s or s == "":
+        return "PENDENTE"
+    else:
+        return "PENDENTE"
+
 def extrair_memorandos_da_linha(linha, num_colunas):
     lista_memos = []
-    campos = [
-        (15, 16, 17, 13, 14),
-        (20, 21, 22, 18, 19),
-        (25, 26, 27, 23, 24),
-        (30, 31, 32, 28, 29),
-        (35, 36, 37, 33, 34),
-    ]
-    for idx_memo, idx_resp, idx_email, idx_gestor, idx_setor in campos:
-        if num_colunas > idx_memo:
-            num_memo = limpar_numero_float(linha.iat[idx_memo])
-            if num_memo and "Nº MEMO" not in num_memo.upper() and num_memo not in ("", "0", "0.0", "-"):
-                resposta = tratar_str_limpa(linha.iat[idx_resp]) if num_colunas > idx_resp else ""
-                email = tratar_str_limpa(linha.iat[idx_email]) if num_colunas > idx_email else ""
-                gestor = tratar_str_limpa(linha.iat[idx_gestor]) if num_colunas > idx_gestor else ""
-                setor_notif = tratar_str_limpa(linha.iat[idx_setor]) if num_colunas > idx_setor else ""
-                lista_memos.append({
-                    "numero_memo": num_memo,
-                    "resposta": resposta,
-                    "email": email,
-                    "gestor": gestor,
-                    "setor_notificado": setor_notif
-                })
+    for grupo in MEMO_COLUNAS:
+        idx_memo = grupo["memo"]
+        if num_colunas <= idx_memo:
+            continue
+        num_memo = limpar_numero_float(linha.iat[idx_memo])
+        if not num_memo or "Nº MEMO" in num_memo.upper() or num_memo in ("0", "0.0", "-"):
+            continue
+        status_bruto = linha.iat[grupo["status"]] if num_colunas > grupo["status"] else ""
+        status_memo = interpretar_status(status_bruto)
+        resposta = tratar_str_limpa(linha.iat[grupo["resposta"]]) if num_colunas > grupo["resposta"] else ""
+        email = tratar_str_limpa(linha.iat[grupo["email"]]) if num_colunas > grupo["email"] else ""
+        gestor = tratar_str_limpa(linha.iat[grupo["gestor"]]) if num_colunas > grupo["gestor"] else ""
+        setor_notif = tratar_str_limpa(linha.iat[grupo["setor"]]) if num_colunas > grupo["setor"] else ""
+        lista_memos.append({
+            "numero_memo": num_memo,
+            "status_memo": status_memo,
+            "resposta": resposta,
+            "email": email,
+            "gestor": gestor,
+            "setor_notificado": setor_notif
+        })
     return lista_memos
 
 def extrair_valor_numerico_notif(num_notif_str):
@@ -173,28 +200,13 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
 
     num_notif_bruto = limpar_numero_float(pegar_col(0, ""))
     if num_notif_bruto.upper() in ("STATUS", "Nº", "N°", "0", "") or "NOTIF" in num_notif_bruto.upper():
-        return None, None, 0
+        return None, [], 0
 
     nome_do_paciente = tratar_str_limpa(pegar_col(9, ""))
     if nome_do_paciente.upper() in ("PACIENTE", "", "0"):
-        return None, None, 0
+        return None, [], 0
 
     num_notif = num_notif_bruto
-    status_celula = tratar_str_limpa(pegar_col(1, "")).upper()
-
-    if "ENVIAD" in status_celula and "NÃO" not in status_celula and "NAO" not in status_celula:
-        status_envio = "ENVIADO"
-    elif "TRATATIVA" in status_celula:
-        status_envio = "TRATATIVA"
-    elif "RETIFICAR" in status_celula:
-        status_envio = "RETIFICAR"
-    elif "NÃO ENVIAR" in status_celula or "NAO ENVIAR" in status_celula:
-        status_envio = "NAO_ENVIAR"
-    elif "ANALIS" in status_celula or "ANÁLIS" in status_celula:
-        status_envio = "ANALISE"
-    else:
-        status_envio = "PENDENTE"
-
     dt_ocorr = formatar_data_br(pegar_col(2, ""))
     dt_notif = formatar_data_br(pegar_col(3, ""))
     turno_planilha = str(pegar_col(4, "")).strip().upper()
@@ -208,11 +220,10 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
 
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
     if not lista_memos:
-        return None, None, 0
+        return None, [], 0
 
     dados_linha = {
         "index": index,
-        "linha": linha,
         "num_notif": num_notif,
         "ordem_num": extrair_valor_numerico_notif(num_notif),
         "data_extenso_envio": data_extenso_envio,
@@ -227,16 +238,18 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         "setor_notificante_bruto": setor_notificante_bruto,
         "sugestao_nsp": sugestao_nsp,
         "turno_planilha": turno_planilha,
-        "status_envio": status_envio,
         "lista_memos": lista_memos
     }
-    return status_envio, dados_linha, len(lista_memos)
+    return dados_linha, lista_memos, len(lista_memos)
+# ==================== RENDERIZAÇÃO DO MEMORANDO ====================
+
 def renderizar_memorando(
-    index, memo_idx, memo, linha, num_notif, data_extenso_envio, dt_ocorr, dt_notif,
+    index, memo_idx, memo, num_notif, data_extenso_envio, dt_ocorr, dt_notif,
     onde_ocorreu, tipo_incidente, classificacao_incidente, descricao_notificacao,
     nome_do_paciente, leito_paciente, setor_notificante_bruto, sugestao_nsp,
-    turno_planilha, status_envio
+    turno_planilha
 ):
+    status_envio = memo["status_memo"]
     num_memo_cru = memo["numero_memo"]
     email_destino = memo["email"]
     gestor_destinatario = memo["gestor"] or "GESTOR DE ENFERMAGEM"
@@ -357,151 +370,8 @@ def renderizar_memorando(
                 data=word_bytes,
                 file_name=f"{nome_base_arquivo}.docx",
                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                key=f"w_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
+                key=f"w_{index}_{memo_idx}_{num_memo_limpo}"
             )
 
     with col_pdf:
         if word_bytes:
-            pdf_bytes = converter_docx_para_pdf_bytes(word_bytes)
-            if pdf_bytes:
-                st.download_button(
-                    label="📕 PDF",
-                    data=pdf_bytes,
-                    file_name=f"{nome_base_arquivo}.pdf",
-                    mime="application/pdf",
-                    key=f"p_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
-                )
-            else:
-                st.caption("⚠️ PDF indisponível")
-
-    with col_copiar:
-        st.code(corpo_email, language="text")
-
-    st.markdown("---")
-@st.cache_data
-def carregar_planilha(arquivo):
-    if arquivo.name.endswith(".csv"):
-        return pd.read_csv(arquivo)
-    return pd.read_excel(arquivo)
-
-arquivo_planilha = st.file_uploader("📂 Carregue a planilha de notificações (.xlsx ou .csv)", type=["xlsx", "csv"])
-
-if arquivo_planilha is not None:
-    df = carregar_planilha(arquivo_planilha)
-
-    fuso_brasilia = timezone(timedelta(hours=-3))
-    data_extenso_envio = obter_data_por_extenso(datetime.now(fuso_brasilia))
-    num_colunas = len(df.columns)
-
-    registros_validos = []
-    qtd_pendentes = 0
-    qtd_analise = 0
-    qtd_enviados = 0
-    qtd_tratativa = 0
-    qtd_retificar = 0
-    qtd_nao_enviar = 0
-
-    for index, linha in df.iterrows():
-        status, dados, qtd = processar_linha(index, linha, num_colunas, data_extenso_envio)
-        if dados:
-            registros_validos.append(dados)
-            if status == "ENVIADO":
-                qtd_enviados += qtd
-            elif status == "ANALISE":
-                qtd_analise += qtd
-            elif status == "TRATATIVA":
-                qtd_tratativa += qtd
-            elif status == "RETIFICAR":
-                qtd_retificar += qtd
-            elif status == "NAO_ENVIAR":
-                qtd_nao_enviar += qtd
-            else:
-                qtd_pendentes += qtd
-
-    st.info(
-        f"📊 **Resumo da Planilha:** "
-        f"🔵 **{qtd_pendentes}** Pendentes | "
-        f"🟡 **{qtd_analise}** Em Análise | "
-        f"🟢 **{qtd_enviados}** Já Enviados | "
-        f"🟠 **{qtd_tratativa}** Em Tratativa | "
-        f"🔴 **{qtd_retificar}** Retificar | "
-        f"⚫ **{qtd_nao_enviar}** Não Enviar"
-    )
-
-    col_busca, col_status, col_ordem = st.columns([2, 1.5, 1.2])
-    with col_busca:
-        termo_pesquisa = st.text_input(
-            "🔍 Pesquisar por Nº da Notificação ou Nº do Memorando:",
-            placeholder="Ex: 896 ou 1192"
-        ).strip().upper()
-    with col_status:
-        filtro_status = st.selectbox(
-            "📌 Filtrar por Status:",
-            [
-                "Todos",
-                "Somente Pendentes",
-                "Somente Em Análise",
-                "Somente Em Tratativa",
-                "Somente Retificar",
-                "Somente Não Enviar",
-                "Já Enviados"
-            ]
-        )
-    with col_ordem:
-        ordem_exibicao = st.selectbox(
-            "🔢 Ordem das Notificações:",
-            ["Maior para o Menor (1535 → 886)", "Menor para o Maior (886 → 1535)"]
-        )
-
-    reverso = (ordem_exibicao == "Maior para o Menor (1535 → 886)")
-    registros_validos.sort(key=lambda item: (item["ordem_num"], item["index"]), reverse=reverso)
-
-    encontrados = 0
-    for dados in registros_validos:
-        status_atual = dados["status_envio"]
-        
-        if filtro_status == "Somente Pendentes" and status_atual != "PENDENTE":
-            continue
-        if filtro_status == "Somente Em Análise" and status_atual != "ANALISE":
-            continue
-        if filtro_status == "Somente Em Tratativa" and status_atual != "TRATATIVA":
-            continue
-        if filtro_status == "Somente Retificar" and status_atual != "RETIFICAR":
-            continue
-        if filtro_status == "Somente Não Enviar" and status_atual != "NAO_ENVIAR":
-            continue
-        if filtro_status == "Já Enviados" and status_atual != "ENVIADO":
-            continue
-
-        for memo_idx, memo in enumerate(dados["lista_memos"]):
-            num_notif_str = str(dados["num_notif"]).upper()
-            num_memo_str = str(memo["numero_memo"]).upper()
-
-            if termo_pesquisa:
-                if termo_pesquisa not in num_notif_str and termo_pesquisa not in num_memo_str:
-                    continue
-
-            encontrados += 1
-            renderizar_memorando(
-                index=dados["index"],
-                memo_idx=memo_idx,
-                memo=memo,
-                linha=dados["linha"],
-                num_notif=dados["num_notif"],
-                data_extenso_envio=dados["data_extenso_envio"],
-                dt_ocorr=dados["dt_ocorr"],
-                dt_notif=dados["dt_notif"],
-                onde_ocorreu=dados["onde_ocorreu"],
-                tipo_incidente=dados["tipo_incidente"],
-                classificacao_incidente=dados["classificacao_incidente"],
-                descricao_notificacao=dados["descricao_notificacao"],
-                nome_do_paciente=dados["nome_do_paciente"],
-                leito_paciente=dados["leito_paciente"],
-                setor_notificante_bruto=dados["setor_notificante_bruto"],
-                sugestao_nsp=dados["sugestao_nsp"],
-                turno_planilha=dados["turno_planilha"],
-                status_envio=dados["status_envio"]
-            )
-
-    if encontrados == 0:
-        st.warning("Nenhum memorando encontrado com esse filtro.")
