@@ -368,11 +368,16 @@ def renderizar_memorando(
                 key=f"w_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
             )
 
-    with col_pdf:
+       with col_pdf:
         if word_bytes:
             pdf_bytes = converter_docx_para_pdf_bytes(word_bytes)
             if pdf_bytes:
                 st.download_button(
                     label="📕 PDF",
                     data=pdf_bytes,
-                    file_name=f"{nome_base_arquivo}.
+                    file_name=f"{nome_base_arquivo}.pdf",  # ✅ Aspas fechadas corretamente
+                    mime="application/pdf",
+                    key=f"p_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
+                )
+            else:
+                st.caption("⚠️ PDF indisponível")
