@@ -364,6 +364,9 @@ if arquivo_planilha is not None:
     data_extenso_envio = obter_data_por_extenso(datetime.now(fuso_brasilia))
     num_colunas = len(df.columns)
 
-    # Inicializar contadores e lista de registros
+    # Inicializar contadores
     registros_validos = []
-    qtd_pendentes =
+    qtd_pendentes = 0
+    qtd_analise = 0
+    qtd_enviados = 0
+   
