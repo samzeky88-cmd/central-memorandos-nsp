@@ -197,6 +197,8 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     if nome_do_paciente in ("", "0"):
         nome_do_paciente = "(Paciente não informado)"
 
+    status_escrito_na_planilha = (status_bruto != "")
+
     if "ENVIAD" in status_bruto and "NÃO" not in status_bruto and "NAO" not in status_bruto:
         status_envio = "ENVIADO"
     elif "TRATATIVA" in status_bruto:
@@ -256,6 +258,7 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         "sugestao_nsp": sugestao_nsp,
         "turno_planilha": turno_planilha,
         "status_envio": status_envio,
+        "status_escrito_na_planilha": status_escrito_na_planilha,
         "lista_memos": lista_memos,
         "qtd_memos_reais": qtd_memos_reais
     }
@@ -453,6 +456,7 @@ if arquivo_planilha is not None:
     registros_validos = []
     contagem_linhas = {"PENDENTE": 0, "ANALISE": 0, "ENVIADO": 0, "TRATATIVA": 0, "RETIFICAR": 0, "NAO_ENVIAR": 0}
     contagem_memos = {"PENDENTE": 0, "ANALISE": 0, "ENVIADO": 0, "TRATATIVA": 0, "RETIFICAR": 0, "NAO_ENVIAR": 0}
+    lista_auditoria_pendentes = []
 
     for index, linha in df.iterrows():
         status, dados, qtd_memos = processar_linha(index, linha, num_colunas, data_extenso_envio)
@@ -461,13 +465,21 @@ if arquivo_planilha is not None:
 
             memos_marcados_nesta_linha = 0
             for m_idx, m_obj in enumerate(dados["lista_memos"]):
-                if m_obj["numero_memo"] != "SEM_MEMO" and f"{index}_{m_idx}" in st.session_state["enviados_sessao"]:
-                    memos_marcados_nesta_linha += 1
+                if m_obj["numero_memo"] != "SEM_MEMO":
+                    if f"{index}_{m_idx}" in st.session_state["enviados_sessao"]:
+                        memos_marcados_nesta_linha += 1
+                    elif status == "PENDENTE":
+                        lista_auditoria_pendentes.append(
+                            f"Linha {index + 2} | Notif {dados['num_notif']} | Memo {m_obj['numero_memo']} "
+                            f"({'Status: PENDENTE' if dados['status_escrito_na_planilha'] else 'Status em branco'})"
+                        )
 
-            if status != "ENVIADO" and qtd_memos > 0 and memos_marcados_nesta_linha == qtd_memos:
-                contagem_linhas["ENVIADO"] += 1
-            else:
-                contagem_linhas[status] += 1
+            # Na contagem de linhas da 1ª barra, só conta na categoria se o Status estava escrito na Coluna B
+            if dados["status_escrito_na_planilha"]:
+                if status != "ENVIADO" and qtd_memos > 0 and memos_marcados_nesta_linha == qtd_memos:
+                    contagem_linhas["ENVIADO"] += 1
+                else:
+                    contagem_linhas[status] += 1
 
             if status == "ENVIADO":
                 contagem_memos["ENVIADO"] += qtd_memos
@@ -475,15 +487,11 @@ if arquivo_planilha is not None:
                 contagem_memos["ENVIADO"] += memos_marcados_nesta_linha
                 contagem_memos[status] += max(0, qtd_memos - memos_marcados_nesta_linha)
 
+    total_linhas_com_status = sum(contagem_linhas.values())
     total_memos_numerados = sum(contagem_memos.values())
-    memos_faltando_enviar = (
-        total_memos_numerados
-        - contagem_memos["ENVIADO"]
-        - contagem_memos["NAO_ENVIAR"]
-    )
 
     st.info(
-        f"📊 **Resumo por Status na Planilha ({len(registros_validos)} linhas):** "
+        f"📊 **Resumo por Status na Planilha ({total_linhas_com_status} linhas):** "
         f"🔵 **{contagem_linhas['PENDENTE']}** Pendentes | "
         f"🟢 **{contagem_linhas['ENVIADO']}** Já Enviados | "
         f"🟡 **{contagem_linhas['TRATATIVA']}** Em Tratativa | "
@@ -493,8 +501,12 @@ if arquivo_planilha is not None:
         f"📨 **Controle de Memorandos (Colunas P, U, Z, AD, AI):** "
         f"🟣 **{total_memos_numerados}** Total de Memorandos | "
         f"🟢 **{contagem_memos['ENVIADO']}** Memorandos Enviados | "
-        f"🔵 **{memos_faltando_enviar}** Memorandos Faltando Enviar"
+        f"🔵 **{contagem_memos['PENDENTE']}** Memorandos Faltando Enviar"
     )
+
+    with st.expander(f"🔍 Conferir lista dos {contagem_memos['PENDENTE']} memorandos contados como Faltando Enviar"):
+        for item_aud in lista_auditoria_pendentes:
+            st.text(item_aud)
 
     col_busca, col_status, col_ordem = st.columns([2, 1.5, 1.2])
 
