@@ -22,7 +22,6 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-
 def substituir_texto_protegendo_logos(doc, dicionario_tags):
     titulos_negrito = (
         "MEMO:", "DE:", "PARA:", "ASSUNTO:",
@@ -87,7 +86,6 @@ def substituir_texto_protegendo_logos(doc, dicionario_tags):
                 for paragrafo in celula.paragraphs:
                     processar_paragrafo(paragrafo)
 
-
 def converter_docx_para_pdf_bytes(docx_bytes):
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -115,7 +113,6 @@ def formatar_data_br(valor):
     except Exception:
         return str(valor).strip()
 
-
 def limpar_numero_float(valor):
     if pd.isna(valor) or str(valor).strip().lower() == "nan":
         return ""
@@ -129,12 +126,10 @@ def limpar_numero_float(valor):
     except Exception:
         return str(valor)
 
-
 def tratar_str_limpa(valor):
     if pd.isna(valor) or str(valor).strip().lower() in ("nan", "none", ""):
         return ""
     return str(valor).strip()
-
 
 def obter_data_por_extenso(dt):
     meses = {
@@ -143,7 +138,6 @@ def obter_data_por_extenso(dt):
         9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
     }
     return f"{dt.day} de {meses[dt.month]} de {dt.year}"
-
 
 def extrair_memorandos_da_linha(linha, num_colunas):
     lista_memos = []
@@ -177,11 +171,9 @@ def extrair_memorandos_da_linha(linha, num_colunas):
                 })
     return lista_memos
 
-
 def extrair_valor_numerico_notif(num_notif_str):
     digitos = "".join(ch for ch in str(num_notif_str) if ch.isdigit())
     return int(digitos) if digitos else -1
-
 
 def processar_linha(index, linha, num_colunas, data_extenso_envio):
     def pegar_col(pos, padrao=""):
@@ -195,10 +187,11 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         return None, None, 0
     if status_bruto == "STATUS" or nome_do_paciente.upper() == "PACIENTE":
         return None, None, 0
-    if status_bruto == "":
-        return None, None, 0
 
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
+
+    if status_bruto == "" and not lista_memos:
+        return None, None, 0
 
     num_notif = num_notif_bruto if num_notif_bruto not in ("", "0") else f"Linha {index + 2}"
     if nome_do_paciente in ("", "0"):
@@ -214,7 +207,7 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         status_envio = "NAO_ENVIAR"
     elif "ANALIS" in status_bruto or "ANÁLIS" in status_bruto:
         status_envio = "ANALISE"
-    elif "PENDENTE" in status_bruto:
+    elif "PENDENTE" in status_bruto or (status_bruto == "" and len(lista_memos) > 0):
         status_envio = "PENDENTE"
     else:
         return None, None, 0
@@ -448,7 +441,6 @@ def carregar_planilha(arquivo):
         return pd.read_csv(arquivo)
     return pd.read_excel(arquivo)
 
-
 arquivo_planilha = st.file_uploader("📂 Carregue a planilha de notificações (.xlsx ou .csv)", type=["xlsx", "csv"])
 
 if arquivo_planilha is not None:
@@ -485,10 +477,9 @@ if arquivo_planilha is not None:
 
     total_memos_numerados = sum(contagem_memos.values())
     memos_faltando_enviar = (
-        contagem_memos["PENDENTE"]
-        + contagem_memos["RETIFICAR"]
-        + contagem_memos["TRATATIVA"]
-        + contagem_memos["ANALISE"]
+        total_memos_numerados
+        - contagem_memos["ENVIADO"]
+        - contagem_memos["NAO_ENVIAR"]
     )
 
     st.info(
@@ -502,8 +493,7 @@ if arquivo_planilha is not None:
         f"📨 **Controle de Memorandos (Colunas P, U, Z, AD, AI):** "
         f"🟣 **{total_memos_numerados}** Total de Memorandos | "
         f"🟢 **{contagem_memos['ENVIADO']}** Memorandos Enviados | "
-        f"🔵 **{memos_faltando_enviar}** Memorandos Faltando Enviar "
-        f"*(sendo {contagem_memos['PENDENTE']} Pendentes + {contagem_memos['RETIFICAR']} Retificar)*"
+        f"🔵 **{memos_faltando_enviar}** Memorandos Faltando Enviar"
     )
 
     col_busca, col_status, col_ordem = st.columns([2, 1.5, 1.2])
