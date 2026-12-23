@@ -185,7 +185,6 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     status_bruto = tratar_str_limpa(pegar_col(1, "")).upper()
     nome_do_paciente = tratar_str_limpa(pegar_col(9, ""))
 
-    # Ignora apenas cabeçalhos repetidos ou linhas totalmente vazias
     if num_notif_bruto.upper() in ("STATUS", "NO", "N°", "Nº") or "NOTIF" in num_notif_bruto.upper():
         return None, None, 0
     if nome_do_paciente.upper() == "PACIENTE":
@@ -193,7 +192,6 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
 
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
 
-    # Se não tiver nem paciente, nem status, nem memorando, a linha está vazia
     if nome_do_paciente in ("", "0") and status_bruto == "" and not lista_memos:
         return None, None, 0
 
@@ -225,7 +223,6 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     setor_notificante_bruto = tratar_str_limpa(pegar_col(11, ""))
     sugestao_nsp = tratar_str_limpa(pegar_col(12, ""))
 
-    # Se a linha ainda não possui memorando numerado, cria um registro placeholder para contabilizar o status
     if not lista_memos:
         gestor_1 = tratar_str_limpa(pegar_col(13, ""))
         setor_1 = tratar_str_limpa(pegar_col(14, ""))
@@ -266,3 +263,8 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     return status_envio, dados_linha, qtd_memos_reais
 
 
+def renderizar_memorando(
+    index, memo_idx, memo, linha, num_notif, data_extenso_envio, dt_ocorr, dt_notif,
+    onde_ocorreu, tipo_incidente, classificacao_incidente, descricao_notificacao,
+    nome_do_paciente, leito_paciente, setor_notificante_bruto, sugestao_nsp,
+    turno_planilha, status_envio
