@@ -9,6 +9,9 @@ from docx import Document
 
 st.set_page_config(page_title="Gerador de Memorandos", page_icon="🏥", layout="wide")
 
+if "enviados_sessao" not in st.session_state:
+    st.session_state["enviados_sessao"] = set()
+
 st.markdown("""
 <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 20px;">
     <span style="font-size: 40px;">🏥</span>
@@ -105,7 +108,6 @@ def converter_docx_para_pdf_bytes(docx_bytes):
         return None
     return None
 
-
 def formatar_data_br(valor):
     try:
         if pd.isna(valor) or str(valor).strip() == "" or str(valor).strip().lower() == "nan":
@@ -142,19 +144,26 @@ def obter_data_por_extenso(dt):
         9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
     }
     return f"{dt.day} de {meses[dt.month]} de {dt.year}"
+
+
 def extrair_memorandos_da_linha(linha, num_colunas):
     lista_memos = []
     campos = [
         (15, 16, 17, 13, 14),
         (20, 21, 22, 18, 19),
         (25, 26, 27, 23, 24),
-        (30, 31, 32, 28, 29),
-        (35, 36, 37, 33, 34),
+        (29, 30, 31, 27, 28),
+        (34, 35, 36, 32, 33),
     ]
     for idx_memo, idx_resp, idx_email, idx_gestor, idx_setor in campos:
         if num_colunas > idx_memo:
             num_memo = limpar_numero_float(linha.iat[idx_memo])
-            if num_memo and "N° MEMO" not in num_memo.upper() and "Nº MEMO" not in num_memo.upper() and num_memo not in ("", "0", "0.0", "-"):
+            if (
+                num_memo
+                and "N° MEMO" not in num_memo.upper()
+                and "Nº MEMO" not in num_memo.upper()
+                and num_memo not in ("", "0", "0.0", "-")
+            ):
                 resposta = tratar_str_limpa(linha.iat[idx_resp]) if num_colunas > idx_resp else ""
                 email = tratar_str_limpa(linha.iat[idx_email]) if num_colunas > idx_email else ""
                 gestor = tratar_str_limpa(linha.iat[idx_gestor]) if num_colunas > idx_gestor else ""
@@ -185,13 +194,12 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
 
     if num_notif_bruto.upper() in ("STATUS", "NO", "N°", "Nº") or "NOTIF" in num_notif_bruto.upper():
         return None, None, 0
-    if nome_do_paciente.upper() == "PACIENTE":
+    if status_bruto == "STATUS" or nome_do_paciente.upper() == "PACIENTE":
+        return None, None, 0
+    if status_bruto == "":
         return None, None, 0
 
     lista_memos = extrair_memorandos_da_linha(linha, num_colunas)
-
-    if nome_do_paciente in ("", "0") and status_bruto == "" and not lista_memos:
-        return None, None, 0
 
     num_notif = num_notif_bruto if num_notif_bruto not in ("", "0") else f"Linha {index + 2}"
     if nome_do_paciente in ("", "0"):
@@ -203,12 +211,14 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
         status_envio = "TRATATIVA"
     elif "RETIFICAR" in status_bruto:
         status_envio = "RETIFICAR"
-    elif "NÃO ENVIAR" in status_bruto or "NAO ENVIAR" in status_bruto or status_bruto in ("NÃO", "NAO"):
+    elif "NÃO ENVIAR" in status_bruto or "NAO ENVIAR" in status_bruto:
         status_envio = "NAO_ENVIAR"
     elif "ANALIS" in status_bruto or "ANÁLIS" in status_bruto:
         status_envio = "ANALISE"
-    else:
+    elif "PENDENTE" in status_bruto:
         status_envio = "PENDENTE"
+    else:
+        return None, None, 0
 
     dt_ocorr = formatar_data_br(pegar_col(2, ""))
     dt_notif = formatar_data_br(pegar_col(3, ""))
@@ -259,12 +269,17 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     }
 
     return status_envio, dados_linha, qtd_memos_reais
+
 def renderizar_memorando(
     index, memo_idx, memo, linha, num_notif, data_extenso_envio, dt_ocorr, dt_notif,
     onde_ocorreu, tipo_incidente, classificacao_incidente, descricao_notificacao,
     nome_do_paciente, leito_paciente, setor_notificante_bruto, sugestao_nsp,
     turno_planilha, status_envio
 ):
+    chave_item = f"{index}_{memo_idx}"
+    marcado_sessao = chave_item in st.session_state["enviados_sessao"]
+    status_efetivo = "ENVIADO" if (status_envio == "ENVIADO" or marcado_sessao) else status_envio
+
     num_memo_cru = memo["numero_memo"]
     sem_memorando = (num_memo_cru == "SEM_MEMO")
     texto_memo_exibicao = "Sem Memorando Preenchido" if sem_memorando else num_memo_cru
@@ -281,7 +296,7 @@ def renderizar_memorando(
         "NAO_ENVIAR": "⚫ NÃO ENVIAR",
         "PENDENTE": "🔵 PENDENTE"
     }
-    badge_status = badges.get(status_envio, "🔵 PENDENTE")
+    badge_status = badges.get(status_efetivo, "🔵 PENDENTE")
 
     st.markdown(
         f"**📄 Notificação: Nº {num_notif} | Memorando: {texto_memo_exibicao}** → "
@@ -293,18 +308,31 @@ def renderizar_memorando(
     col_nome, col_word, col_pdf, col_copiar = st.columns([1.5, 0.8, 0.8, 1.8])
 
     with col_nome:
-        if status_envio == "ENVIADO":
+        if status_efetivo == "ENVIADO":
             st.markdown(f"~~{nome_do_paciente}~~ 🟢 *(Já Enviado)*")
-        elif status_envio == "ANALISE":
+        elif status_efetivo == "ANALISE":
             st.markdown(f"**🟡 {nome_do_paciente}** *(Em Análise)*")
-        elif status_envio == "TRATATIVA":
+        elif status_efetivo == "TRATATIVA":
             st.markdown(f"**🟠 {nome_do_paciente}** *(Em Tratativa)*")
-        elif status_envio == "RETIFICAR":
+        elif status_efetivo == "RETIFICAR":
             st.markdown(f"**🔴 {nome_do_paciente}** *(Retificar)*")
-        elif status_envio == "NAO_ENVIAR":
+        elif status_efetivo == "NAO_ENVIAR":
             st.markdown(f"~~{nome_do_paciente}~~ ⚫ *(Não Enviar)*")
         else:
             st.markdown(f"**🔹 {nome_do_paciente}** *(Pendente)*")
+
+        if status_envio != "ENVIADO" and not sem_memorando:
+            novo_check = st.checkbox(
+                "Marcar como Enviado agora",
+                value=marcado_sessao,
+                key=f"chk_{chave_item}"
+            )
+            if novo_check != marcado_sessao:
+                if novo_check:
+                    st.session_state["enviados_sessao"].add(chave_item)
+                else:
+                    st.session_state["enviados_sessao"].discard(chave_item)
+                st.rerun()
 
     if sem_memorando:
         with col_copiar:
@@ -395,7 +423,7 @@ def renderizar_memorando(
                 data=word_bytes,
                 file_name=f"{nome_base_arquivo}.docx",
                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                key=f"w_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
+                key=f"w_{status_efetivo}_{index}_{memo_idx}_{num_memo_limpo}"
             )
 
     with col_pdf:
@@ -407,7 +435,7 @@ def renderizar_memorando(
                     data=pdf_bytes,
                     file_name=f"{nome_base_arquivo}.pdf",
                     mime="application/pdf",
-                    key=f"p_{status_envio}_{index}_{memo_idx}_{num_memo_limpo}"
+                    key=f"p_{status_efetivo}_{index}_{memo_idx}_{num_memo_limpo}"
                 )
             else:
                 st.caption("⚠️ PDF indisponível")
@@ -416,8 +444,6 @@ def renderizar_memorando(
         st.code(corpo_email, language="text")
 
     st.markdown("---")
-
-
 @st.cache_data
 def carregar_planilha(arquivo):
     if arquivo.name.endswith(".csv"):
@@ -442,26 +468,39 @@ if arquivo_planilha is not None:
         status, dados, qtd_memos = processar_linha(index, linha, num_colunas, data_extenso_envio)
         if dados:
             registros_validos.append(dados)
-            contagem_linhas[status] += 1
-            contagem_memos[status] += qtd_memos
+
+            # Ajusta contagem em tempo real caso o usuário tenha marcado como enviado na sessão
+            memos_marcados_nesta_linha = 0
+            for m_idx, m_obj in enumerate(dados["lista_memos"]):
+                if m_obj["numero_memo"] != "SEM_MEMO" and f"{index}_{m_idx}" in st.session_state["enviados_sessao"]:
+                    memos_marcados_nesta_linha += 1
+
+            if status != "ENVIADO" and qtd_memos > 0 and memos_marcados_nesta_linha == qtd_memos:
+                contagem_linhas["ENVIADO"] += 1
+            else:
+                contagem_linhas[status] += 1
+
+            if status == "ENVIADO":
+                contagem_memos["ENVIADO"] += qtd_memos
+            else:
+                contagem_memos["ENVIADO"] += memos_marcados_nesta_linha
+                contagem_memos[status] += max(0, qtd_memos - memos_marcados_nesta_linha)
 
     total_memos_numerados = sum(contagem_memos.values())
 
     st.info(
-        f"📊 **Resumo por Memorandos Numerados ({total_memos_numerados} no total):** "
+        f"📊 **Resumo da Planilha ({len(registros_validos)} notificações):** "
+        f"🔵 **{contagem_linhas['PENDENTE']}** Pendentes | "
+        f"🟡 **{contagem_linhas['ANALISE']}** Em Análise | "
+        f"🟢 **{contagem_linhas['ENVIADO']}** Já Enviados | "
+        f"🟠 **{contagem_linhas['TRATATIVA']}** Em Tratativa | "
+        f"🔴 **{contagem_linhas['RETIFICAR']}** Retificar | "
+        f"⚫ **{contagem_linhas['NAO_ENVIAR']}** Não Enviar\n\n"
+        f"📨 **Memorandos Numerados (Colunas P, U, Z, AD, AI):** "
+        f"🟣 **{total_memos_numerados}** Total de Memorandos | "
+        f"🟢 **{contagem_memos['ENVIADO']}** Memorandos Enviados | "
         f"🔵 **{contagem_memos['PENDENTE']}** Pendentes | "
-        f"🟡 **{contagem_memos['ANALISE']}** Em Análise | "
-        f"🟢 **{contagem_memos['ENVIADO']}** Já Enviados | "
-        f"🟠 **{contagem_memos['TRATATIVA']}** Em Tratativa | "
-        f"🔴 **{contagem_memos['RETIFICAR']}** Retificar | "
-        f"⚫ **{contagem_memos['NAO_ENVIAR']}** Não Enviar\n\n"
-        f"📋 **Contagem de Linhas/Notificações na Planilha ({len(registros_validos)} linhas):** "
-        f"🔵 {contagem_linhas['PENDENTE']} Pendentes | "
-        f"🟡 {contagem_linhas['ANALISE']} Em Análise | "
-        f"🟢 {contagem_linhas['ENVIADO']} Já Enviados | "
-        f"🟠 {contagem_linhas['TRATATIVA']} Em Tratativa | "
-        f"🔴 {contagem_linhas['RETIFICAR']} Retificar | "
-        f"⚫ {contagem_linhas['NAO_ENVIAR']} Não Enviar"
+        f"🔴 **{contagem_memos['RETIFICAR']}** Retificar"
     )
 
     col_busca, col_status, col_ordem = st.columns([2, 1.5, 1.2])
@@ -504,11 +543,53 @@ if arquivo_planilha is not None:
 
     encontrados = 0
     for dados in registros_validos:
-        status_atual = dados["status_envio"]
+        for memo_idx, memo in enumerate(dados["lista_memos"]):
+            chave_item = f"{dados['index']}_{memo_idx}"
+            marcado_sessao = chave_item in st.session_state["enviados_sessao"]
+            status_atual = "ENVIADO" if (dados["status_envio"] == "ENVIADO" or marcado_sessao) else dados["status_envio"]
 
-        if filtro_status == "Somente Pendentes" and status_atual != "PENDENTE":
-            continue
-        if filtro_status == "Somente Em Análise" and status_atual != "ANALISE":
-            continue
-        if filtro_status == "Somente Em Tratativa" and status_atual != "TRATATIVA":
-            continue
+            if filtro_status == "Somente Pendentes" and status_atual != "PENDENTE":
+                continue
+            if filtro_status == "Somente Em Análise" and status_atual != "ANALISE":
+                continue
+            if filtro_status == "Somente Em Tratativa" and status_atual != "TRATATIVA":
+                continue
+            if filtro_status == "Somente Retificar" and status_atual != "RETIFICAR":
+                continue
+            if filtro_status == "Somente Não Enviar" and status_atual != "NAO_ENVIAR":
+                continue
+            if filtro_status == "Já Enviados" and status_atual != "ENVIADO":
+                continue
+
+            num_notif_str = str(dados["num_notif"]).upper()
+            num_memo_str = str(memo["numero_memo"]).upper()
+
+            if termo_pesquisa:
+                if termo_pesquisa not in num_notif_str and termo_pesquisa not in num_memo_str:
+                    continue
+
+            encontrados += 1
+            renderizar_memorando(
+                index=dados["index"],
+                memo_idx=memo_idx,
+                memo=memo,
+                linha=dados["linha"],
+                num_notif=dados["num_notif"],
+                data_extenso_envio=dados["data_extenso_envio"],
+                dt_ocorr=dados["dt_ocorr"],
+                dt_notif=dados["dt_notif"],
+                onde_ocorreu=dados["onde_ocorreu"],
+                tipo_incidente=dados["tipo_incidente"],
+                classificacao_incidente=dados["classificacao_incidente"],
+                descricao_notificacao=dados["descricao_notificacao"],
+                nome_do_paciente=dados["nome_do_paciente"],
+                leito_paciente=dados["leito_paciente"],
+                setor_notificante_bruto=dados["setor_notificante_bruto"],
+                sugestao_nsp=dados["sugestao_nsp"],
+                turno_planilha=dados["turno_planilha"],
+                status_envio=dados["status_envio"]
+            )
+
+    if encontrados == 0:
+        st.warning("Nenhum memorando encontrado com esse filtro.")
+
