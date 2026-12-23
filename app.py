@@ -107,7 +107,6 @@ def converter_docx_para_pdf_bytes(docx_bytes):
     except Exception:
         return None
     return None
-
 def formatar_data_br(valor):
     try:
         if pd.isna(valor) or str(valor).strip() == "" or str(valor).strip().lower() == "nan":
@@ -269,7 +268,6 @@ def processar_linha(index, linha, num_colunas, data_extenso_envio):
     }
 
     return status_envio, dados_linha, qtd_memos_reais
-
 def renderizar_memorando(
     index, memo_idx, memo, linha, num_notif, data_extenso_envio, dt_ocorr, dt_notif,
     onde_ocorreu, tipo_incidente, classificacao_incidente, descricao_notificacao,
@@ -290,10 +288,10 @@ def renderizar_memorando(
 
     badges = {
         "ENVIADO": "🟢 ENVIADO",
-        "ANALISE": "🟡 EM ANÁLISE",
-        "TRATATIVA": "🟠 EM TRATATIVA",
-        "RETIFICAR": "🔴 RETIFICAR",
-        "NAO_ENVIAR": "⚫ NÃO ENVIAR",
+        "TRATATIVA": "🟡 EM TRATATIVA",
+        "RETIFICAR": "🟠 RETIFICAR",
+        "NAO_ENVIAR": "🔴 NÃO ENVIAR",
+        "ANALISE": "⚪ EM ANÁLISE",
         "PENDENTE": "🔵 PENDENTE"
     }
     badge_status = badges.get(status_efetivo, "🔵 PENDENTE")
@@ -310,16 +308,16 @@ def renderizar_memorando(
     with col_nome:
         if status_efetivo == "ENVIADO":
             st.markdown(f"~~{nome_do_paciente}~~ 🟢 *(Já Enviado)*")
-        elif status_efetivo == "ANALISE":
-            st.markdown(f"**🟡 {nome_do_paciente}** *(Em Análise)*")
         elif status_efetivo == "TRATATIVA":
-            st.markdown(f"**🟠 {nome_do_paciente}** *(Em Tratativa)*")
+            st.markdown(f"**🟡 {nome_do_paciente}** *(Em Tratativa)*")
         elif status_efetivo == "RETIFICAR":
-            st.markdown(f"**🔴 {nome_do_paciente}** *(Retificar)*")
+            st.markdown(f"**🟠 {nome_do_paciente}** *(Retificar)*")
         elif status_efetivo == "NAO_ENVIAR":
-            st.markdown(f"~~{nome_do_paciente}~~ ⚫ *(Não Enviar)*")
+            st.markdown(f"~~{nome_do_paciente}~~ 🔴 *(Não Enviar)*")
+        elif status_efetivo == "ANALISE":
+            st.markdown(f"**⚪ {nome_do_paciente}** *(Em Análise)*")
         else:
-            st.markdown(f"**🔹 {nome_do_paciente}** *(Pendente)*")
+            st.markdown(f"**🔵 {nome_do_paciente}** *(Pendente)*")
 
         if status_envio != "ENVIADO" and not sem_memorando:
             novo_check = st.checkbox(
@@ -469,7 +467,6 @@ if arquivo_planilha is not None:
         if dados:
             registros_validos.append(dados)
 
-            # Ajusta contagem em tempo real caso o usuário tenha marcado como enviado na sessão
             memos_marcados_nesta_linha = 0
             for m_idx, m_obj in enumerate(dados["lista_memos"]):
                 if m_obj["numero_memo"] != "SEM_MEMO" and f"{index}_{m_idx}" in st.session_state["enviados_sessao"]:
@@ -487,20 +484,26 @@ if arquivo_planilha is not None:
                 contagem_memos[status] += max(0, qtd_memos - memos_marcados_nesta_linha)
 
     total_memos_numerados = sum(contagem_memos.values())
+    memos_faltando_enviar = (
+        contagem_memos["PENDENTE"]
+        + contagem_memos["RETIFICAR"]
+        + contagem_memos["TRATATIVA"]
+        + contagem_memos["ANALISE"]
+    )
 
     st.info(
-        f"📊 **Resumo da Planilha ({len(registros_validos)} notificações):** "
+        f"📊 **Resumo por Status na Planilha ({len(registros_validos)} linhas):** "
         f"🔵 **{contagem_linhas['PENDENTE']}** Pendentes | "
-        f"🟡 **{contagem_linhas['ANALISE']}** Em Análise | "
         f"🟢 **{contagem_linhas['ENVIADO']}** Já Enviados | "
-        f"🟠 **{contagem_linhas['TRATATIVA']}** Em Tratativa | "
-        f"🔴 **{contagem_linhas['RETIFICAR']}** Retificar | "
-        f"⚫ **{contagem_linhas['NAO_ENVIAR']}** Não Enviar\n\n"
-        f"📨 **Memorandos Numerados (Colunas P, U, Z, AD, AI):** "
+        f"🟡 **{contagem_linhas['TRATATIVA']}** Em Tratativa | "
+        f"🟠 **{contagem_linhas['RETIFICAR']}** Retificar | "
+        f"🔴 **{contagem_linhas['NAO_ENVIAR']}** Não Enviar | "
+        f"⚪ **{contagem_linhas['ANALISE']}** Em Análise\n\n"
+        f"📨 **Controle de Memorandos (Colunas P, U, Z, AD, AI):** "
         f"🟣 **{total_memos_numerados}** Total de Memorandos | "
         f"🟢 **{contagem_memos['ENVIADO']}** Memorandos Enviados | "
-        f"🔵 **{contagem_memos['PENDENTE']}** Pendentes | "
-        f"🔴 **{contagem_memos['RETIFICAR']}** Retificar"
+        f"🔵 **{memos_faltando_enviar}** Memorandos Faltando Enviar "
+        f"*(sendo {contagem_memos['PENDENTE']} Pendentes + {contagem_memos['RETIFICAR']} Retificar)*"
     )
 
     col_busca, col_status, col_ordem = st.columns([2, 1.5, 1.2])
@@ -517,10 +520,10 @@ if arquivo_planilha is not None:
             [
                 "Todos",
                 "Somente Pendentes",
-                "Somente Em Análise",
                 "Somente Em Tratativa",
                 "Somente Retificar",
                 "Somente Não Enviar",
+                "Somente Em Análise",
                 "Já Enviados"
             ]
         )
@@ -592,4 +595,3 @@ if arquivo_planilha is not None:
 
     if encontrados == 0:
         st.warning("Nenhum memorando encontrado com esse filtro.")
-
